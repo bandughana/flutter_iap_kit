@@ -46,18 +46,33 @@ class IapHttpHandler {
       return await _route(request);
     } on IapApiError catch (e) {
       return IapHttpResponse.json(e.statusCode, e.toJson());
-    } on InsufficientCreditsException catch (e) {
+    } on InsufficientCreditsException {
       return IapHttpResponse.json(
         409,
-        IapApiError('insufficient_credits', e.toString()).toJson(),
+        const IapApiError(
+          'insufficient_credits',
+          'Insufficient balance for this request.',
+        ).toJson(),
       );
-    } on FormatException catch (e) {
-      return _error(400, IapErrorCodes.badRequest, e.message);
-    } on TypeError catch (e) {
-      return _error(400, IapErrorCodes.badRequest, 'Malformed body: $e');
+    } on FormatException {
+      return _error(
+        400,
+        IapErrorCodes.badRequest,
+        'We could not process that request. Please try again.',
+      );
+    } on TypeError {
+      return _error(
+        400,
+        IapErrorCodes.badRequest,
+        'We could not process that request. Please try again.',
+      );
     } catch (e, st) {
       _log.severe('Unhandled error for ${request.method} ${request.path}', e, st);
-      return _error(500, IapErrorCodes.internal, 'Internal error');
+      return _error(
+        500,
+        IapErrorCodes.internal,
+        'Something went wrong. Please try again.',
+      );
     }
   }
 
@@ -108,7 +123,11 @@ class IapHttpHandler {
       case ('POST', IapApiPaths.paystackWebhook):
         return _webhook(IapStore.paystack, r);
     }
-    return _error(404, IapErrorCodes.notFound, 'No route for $method $path');
+    return _error(
+      404,
+      IapErrorCodes.notFound,
+      'The requested resource was not found.',
+    );
   }
 
   Future<IapHttpResponse> _webhook(IapStore store, IapHttpRequest r) async {
@@ -121,7 +140,7 @@ class IapHttpHandler {
     if (user == null || user.isEmpty) {
       throw const IapApiError(
         IapErrorCodes.unauthenticated,
-        'Authentication required.',
+        'Please sign in to continue.',
         statusCode: 401,
       );
     }

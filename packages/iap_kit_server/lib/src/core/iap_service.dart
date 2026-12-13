@@ -118,11 +118,17 @@ class IapService {
     } on StoreException catch (e) {
       if (e.retryable) {
         _log.warning('Transient verification failure: $e');
-        throw IapApiError(e.code, e.message, statusCode: 503);
+        throw IapApiError(
+          e.code,
+          _friendlyMessageForCode(e.code),
+          statusCode: 503,
+        );
       }
       _log.info('Rejected ${request.store.wireName} purchase for $userId: $e');
       return _response(userId, VerificationOutcome.rejected,
-          finish: true, code: e.code, message: e.message);
+          finish: true,
+          code: e.code,
+          message: _friendlyMessageForCode(e.code));
     }
 
     final record = verification.record;
@@ -230,23 +236,33 @@ class IapService {
     final product = catalog.byId(request.productId);
     final config = product?.paystack;
     if (product == null || config == null) {
-      throw IapApiError(IapErrorCodes.unknownProduct,
-          'Product "${request.productId}" is not sold via Paystack.');
+      throw const IapApiError(
+        IapErrorCodes.unknownProduct,
+        'This plan is currently unavailable.',
+      );
     }
     final callback = request.callbackUrl;
     if (callback != null &&
         !paystackCallbackUrls.any((prefix) => callback.startsWith(prefix))) {
-      throw const IapApiError(IapErrorCodes.disallowedCallbackUrl,
-          'callback_url is not in the server allow-list.');
+      throw const IapApiError(
+        IapErrorCodes.disallowedCallbackUrl,
+        'We could not start checkout right now. Please try again.',
+      );
     }
     if (!_looksLikeEmail(request.email)) {
-      throw const IapApiError(IapErrorCodes.badRequest, 'Invalid email.');
+      throw const IapApiError(
+        IapErrorCodes.badRequest,
+        'Please enter a valid email address.',
+      );
     }
     final quantity = product.type == ProductType.consumable
         ? request.quantity
         : 1;
     if (quantity < 1 || quantity > maxConsumableQuantity) {
-      throw const IapApiError(IapErrorCodes.badRequest, 'Invalid quantity.');
+      throw const IapApiError(
+        IapErrorCodes.badRequest,
+        'Please enter a valid quantity.',
+      );
     }
     if (product.type != ProductType.consumable) {
       final snapshot = await entitlements(userId);
@@ -292,8 +308,11 @@ class IapService {
         .toList()
       ..sort((a, b) => b.purchasedAt.compareTo(a.purchasedAt));
     if (candidates.isEmpty) {
-      throw const IapApiError(IapErrorCodes.notFound,
-          'No Paystack subscription found.', statusCode: 404);
+      throw const IapApiError(
+        IapErrorCodes.notFound,
+        'No active subscription was found.',
+        statusCode: 404,
+      );
     }
     final record = candidates.first;
     String? url;
@@ -529,8 +548,10 @@ class IapService {
 
   PurchaseVerifier _verifier(IapStore store) =>
       _verifierOrNull(store) ??
-      (throw IapApiError(IapErrorCodes.storeNotConfigured,
-          '${store.wireName} is not configured on this server.'));
+      (throw const IapApiError(
+        IapErrorCodes.storeNotConfigured,
+        'Purchases are currently unavailable. Please try again later.',
+      ));
 
   PurchaseVerifier? _verifierOrNull(IapStore store) => switch (store) {
     IapStore.appStore => appStore,
@@ -540,8 +561,37 @@ class IapService {
 
   PaystackGateway get _paystack =>
       paystack ??
-      (throw const IapApiError(IapErrorCodes.storeNotConfigured,
-          'Paystack is not configured on this server.'));
+      (throw const IapApiError(
+        IapErrorCodes.storeNotConfigured,
+        'Purchases are currently unavailable. Please try again later.',
+      ));
+
+  static String _friendlyMessageForCode(String code) => switch (code) {
+    IapErrorCodes.unauthenticated => 'Please sign in to continue.',
+    IapErrorCodes.badRequest =>
+      'We could not process that request. Please try again.',
+    IapErrorCodes.notFound =>
+      'We could not find that subscription or purchase.',
+    IapErrorCodes.unknownProduct => 'This plan is currently unavailable.',
+    IapErrorCodes.storeNotConfigured =>
+      'Purchases are currently unavailable. Please try again later.',
+    IapErrorCodes.invalidSignature || IapErrorCodes.invalidPurchase =>
+      'We could not verify this purchase. Please try again.',
+    IapErrorCodes.wrongApp => 'This purchase cannot be used with this app.',
+    IapErrorCodes.wrongEnvironment =>
+      'We could not verify this purchase right now. Please try again.',
+    IapErrorCodes.accountMismatch =>
+      'This purchase does not match your current account.',
+    IapErrorCodes.ownedByAnotherUser =>
+      'This purchase is already linked to another account.',
+    IapErrorCodes.refunded => 'This purchase has been refunded.',
+    IapErrorCodes.expired => 'This subscription has expired.',
+    IapErrorCodes.storeUnavailable =>
+      'Purchases are temporarily unavailable. Please try again shortly.',
+    IapErrorCodes.disallowedCallbackUrl =>
+      'We could not start checkout right now. Please try again.',
+    _ => 'Something went wrong. Please try again.',
+  };
 
   static String _newReference() {
     final bytes = List<int>.generate(12, (_) => _random.nextInt(256));

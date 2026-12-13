@@ -686,7 +686,7 @@ void main() {
         final showFuture = IapPaywall.show(hostContext);
         await tester.pumpAndSettle();
 
-        expect(find.text('Receipt Email (Paystack)'), findsOneWidget);
+        expect(find.text('Receipt Email'), findsOneWidget);
         // Submitting without email shows inline validation error.
         await tester.tap(find.text('Subscribe for NGN 5000.00 / month'));
         await tester.pump();

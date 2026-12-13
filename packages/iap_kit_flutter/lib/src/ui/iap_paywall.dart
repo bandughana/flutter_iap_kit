@@ -379,7 +379,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
       if (!mounted) return;
       setState(() {
         _loadingProducts = false;
-        _loadError = e.toString();
+        _loadError = _friendlyError(e);
       });
     }
   }
@@ -444,12 +444,10 @@ class _IapPaywallViewState extends State<IapPaywallView> {
             'Complete payment in your browser. Access unlocks automatically once confirmed.',
           );
         });
-      case IapPurchasePending(:final message):
+      case IapPurchasePending():
         setState(() {
           _busy = false;
-          _setBanner(
-            message ?? 'Your purchase is pending store confirmation.',
-          );
+          _setBanner('Your purchase is pending confirmation.');
         });
       case IapPurchaseVerified(:final entitlements, :final productId, :final isRestore):
         final reqId = widget.config.requiredEntitlementId;
@@ -474,20 +472,19 @@ class _IapPaywallViewState extends State<IapPaywallView> {
             );
           });
         }
-      case IapPurchaseOwnedByAnotherUser(:final message):
+      case IapPurchaseOwnedByAnotherUser():
         setState(() {
           _busy = false;
           _setBanner(
-            message ??
-                'This store purchase is already linked to a different account.',
+            'This purchase is already linked to another account.',
             isError: true,
           );
         });
-      case IapPurchaseRejected(:final message, :final errorCode):
+      case IapPurchaseRejected(:final errorCode):
         setState(() {
           _busy = false;
           _setBanner(
-            message ?? 'Purchase rejected (${errorCode ?? 'invalid'}).',
+            _friendlyMessageForCode(errorCode),
             isError: true,
           );
         });
@@ -563,7 +560,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
           !email.contains('.')) {
         setState(() {
           _setBanner(
-            'Enter a valid email address for your Paystack receipt.',
+            'Enter a valid email address for your receipt.',
             isError: true,
           );
         });
@@ -606,8 +603,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
             setState(() {
               _busy = false;
               _setBanner(
-                result.message ??
-                    'Payment is awaiting confirmation. Pull down or reopen to refresh.',
+                'Payment is awaiting confirmation. Pull down or reopen to refresh.',
               );
             });
             return;
@@ -615,8 +611,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
             setState(() {
               _busy = false;
               _setBanner(
-                result.message ??
-                    'This purchase is already linked to another account.',
+                'This purchase is already linked to another account.',
                 isError: true,
               );
             });
@@ -625,7 +620,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
             setState(() {
               _busy = false;
               _setBanner(
-                result.message ?? 'Payment was rejected.',
+                _friendlyMessageForCode(result.errorCode),
                 isError: true,
               );
             });
@@ -728,12 +723,43 @@ class _IapPaywallViewState extends State<IapPaywallView> {
   }) => launchUrl(url, mode: mode, webOnlyWindowName: webOnlyWindowName);
 
   static String _friendlyError(Object error) {
-    if (error is IapApiError) return error.message;
-    final raw = error.toString();
-    if (raw.startsWith('Bad state: ')) {
-      return raw.substring('Bad state: '.length);
+    if (error is IapApiError) {
+      return _friendlyMessageForCode(error.code);
     }
-    return raw;
+    if (error is TimeoutException) {
+      return 'The request timed out. Please check your connection and try again.';
+    }
+    return 'Something went wrong. Please try again.';
+  }
+
+  static String _friendlyMessageForCode(String? code) {
+    return switch (code) {
+      IapErrorCodes.unauthenticated => 'Please sign in to continue.',
+      IapErrorCodes.badRequest =>
+        'We could not process that request. Please try again.',
+      IapErrorCodes.notFound =>
+        'We could not find that subscription or purchase.',
+      IapErrorCodes.unknownProduct => 'This plan is currently unavailable.',
+      IapErrorCodes.storeNotConfigured =>
+        'Purchases are currently unavailable. Please try again later.',
+      IapErrorCodes.invalidSignature || IapErrorCodes.invalidPurchase =>
+        'We could not verify this purchase. Please try again.',
+      IapErrorCodes.wrongApp => 'This purchase cannot be used with this app.',
+      IapErrorCodes.wrongEnvironment =>
+        'We could not verify this purchase right now. Please try again.',
+      IapErrorCodes.accountMismatch =>
+        'This purchase does not match your current account.',
+      IapErrorCodes.ownedByAnotherUser =>
+        'This purchase is already linked to another account.',
+      IapErrorCodes.refunded => 'This purchase has been refunded.',
+      IapErrorCodes.expired => 'This subscription has expired.',
+      IapErrorCodes.storeUnavailable =>
+        'Purchases are temporarily unavailable. Please try again shortly.',
+      IapErrorCodes.disallowedCallbackUrl =>
+        'We could not start checkout right now. Please try again.',
+      'already_owned' => 'You already have an active plan for this item.',
+      _ => 'Something went wrong. Please try again.',
+    };
   }
 
   IapProduct? _findBaselineSubscription() {
@@ -779,7 +805,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
               : 1,
         );
         final trialPhrase =
-            adj != null ? 'Start $adj Free Trial' : 'Start Free Trial';
+            adj != null ? '$adj Free Trial' : 'Start Free Trial';
         return recurringPrice.isNotEmpty
             ? '$trialPhrase · Then $recurringPrice$suffix'
             : trialPhrase;
@@ -1130,7 +1156,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Unable to load store plans: $_loadError',
+              'Unable to load store plans',
               style: TextStyle(color: theme.errorColor, fontSize: 13),
             ),
             const SizedBox(height: 8),
@@ -1481,7 +1507,7 @@ class _IapPaywallViewState extends State<IapPaywallView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Receipt Email (Paystack)',
+            'Receipt Email',
             style: TextStyle(
               color: theme.textColor,
               fontSize: 12.5,
@@ -1610,7 +1636,6 @@ class _IapPaywallViewState extends State<IapPaywallView> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: theme.onAccentColor,
-                        fontSize: 15.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),

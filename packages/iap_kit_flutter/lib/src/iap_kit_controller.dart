@@ -280,10 +280,7 @@ class IapKit with WidgetsBindingObserver {
         raw = _storeProductCache[product.storeProductId];
       }
       if (raw == null) {
-        throw StateError(
-          'Product "${product.id}" (${product.storeProductId}) could not be '
-          'loaded from ${product.store.wireName}.',
-        );
+        throw StateError('This plan is currently unavailable.');
       }
 
       IapSubscriptionChange? resolvedChange;
@@ -315,9 +312,7 @@ class IapKit with WidgetsBindingObserver {
 
     final provider = _providerForStore(product.store);
     if (provider == null) {
-      throw UnsupportedError(
-        'No PaymentProvider registered for ${product.store.wireName}.',
-      );
+      throw UnsupportedError('Purchases are not supported on this platform.');
     }
 
     final res = await provider.buy(
@@ -569,13 +564,16 @@ class IapKit with WidgetsBindingObserver {
         return;
 
       case StorePurchaseStatus.error:
+        _log.warning(
+          'Store purchase error (${update.errorCode ?? 'unknown'}): '
+          '${update.errorMessage ?? 'Purchase failed.'}',
+        );
         _emit(
           IapPurchaseError(
             store: update.store,
             productId: displayProductId,
             error: StateError(
-              '${update.errorCode ?? 'store_error'}: '
-              '${update.errorMessage ?? 'Purchase failed.'}',
+              'Purchase could not be completed. Please try again.',
             ),
           ),
         );

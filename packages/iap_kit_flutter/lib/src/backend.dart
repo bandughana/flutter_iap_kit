@@ -189,7 +189,7 @@ class HttpIapBackend implements IapBackend {
       if (json == null) {
         throw IapApiError(
           IapErrorCodes.internal,
-          'Expected JSON object response from IAP server.',
+          'Something went wrong. Please try again.',
           statusCode: response.statusCode,
         );
       }
@@ -207,9 +207,7 @@ class HttpIapBackend implements IapBackend {
         : IapErrorCodes.badRequest;
     throw IapApiError(
       fallbackCode,
-      response.body.isNotEmpty
-          ? response.body
-          : 'HTTP error ${response.statusCode}',
+      'Something went wrong. Please try again.',
       statusCode: response.statusCode,
     );
   }

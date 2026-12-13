@@ -143,7 +143,7 @@ class IapFirebaseCallables {
     final uid = request.auth?.uid;
     if (uid == null || uid.isEmpty) {
       throw HttpResponseException.unauthorized(
-        message: 'Authentication required.',
+        message: 'Please sign in to continue.',
       );
     }
     return uid;
@@ -152,7 +152,7 @@ class IapFirebaseCallables {
   static Map<String, Object?> _requireMap(Object? data) {
     if (data is! Map) {
       throw HttpResponseException.badRequest(
-        message: 'Expected a JSON object payload.',
+        message: 'We could not process that request. Please try again.',
       );
     }
     return data.cast<String, Object?>();
@@ -165,19 +165,25 @@ class IapFirebaseCallables {
       rethrow;
     } on IapApiError catch (e) {
       throw _mapApiError(e);
-    } on InsufficientCreditsException catch (e) {
+    } on InsufficientCreditsException {
       throw HttpResponseException(
         400,
-        e.toString(),
+        'Insufficient balance for this request.',
         status: 'FAILED_PRECONDITION',
       );
-    } on FormatException catch (e) {
-      throw HttpResponseException.badRequest(message: e.message);
-    } on TypeError catch (e) {
-      throw HttpResponseException.badRequest(message: 'Malformed payload: $e');
+    } on FormatException {
+      throw HttpResponseException.badRequest(
+        message: 'We could not process that request. Please try again.',
+      );
+    } on TypeError {
+      throw HttpResponseException.badRequest(
+        message: 'We could not process that request. Please try again.',
+      );
     } catch (e, st) {
       _log.severe('Unhandled callable error', e, st);
-      throw HttpResponseException.internalServerError();
+      throw HttpResponseException.internalServerError(
+        message: 'Something went wrong. Please try again.',
+      );
     }
   }
 

@@ -158,15 +158,11 @@ class PaystackPaymentProvider implements PaymentProvider {
     int quantity = 1,
   }) async {
     if (product.paystack == null) {
-      throw ArgumentError(
-        'Product "${product.id}" is not configured for Paystack.',
-      );
+      throw ArgumentError('This plan is not available for checkout.');
     }
     final resolvedEmail = (email ?? defaultEmailProvider?.call())?.trim();
     if (resolvedEmail == null || resolvedEmail.isEmpty) {
-      throw ArgumentError(
-        'Paystack checkout requires a customer email address.',
-      );
+      throw ArgumentError('Please enter an email address to continue.');
     }
 
     final checkout = await backend.createPaystackCheckout(
@@ -208,7 +204,7 @@ class PaystackPaymentProvider implements PaymentProvider {
 
     if (!launched) {
       final err = StateError(
-        'Failed to launch Paystack checkout URL: ${checkout.authorizationUrl}',
+        'Could not open the checkout page. Please try again.',
       );
       _emit(
         IapPurchaseError(
