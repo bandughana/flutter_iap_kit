@@ -757,7 +757,8 @@ class _IapPaywallViewState extends State<IapPaywallView> {
         'Purchases are temporarily unavailable. Please try again shortly.',
       IapErrorCodes.disallowedCallbackUrl =>
         'We could not start checkout right now. Please try again.',
-      'already_owned' => 'You already have an active plan for this item.',
+      'already_owned' =>
+        'You already have an active plan for this item. Restoring your purchases...',
       _ => 'Something went wrong. Please try again.',
     };
   }
@@ -933,26 +934,24 @@ class _IapPaywallViewState extends State<IapPaywallView> {
               ),
             ],
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (widget.config.headerArtwork != null)
-                  widget.config.headerArtwork!
-                else
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: theme.accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                      child: IapVectorIcon(
-                        IapGlyph.sparkle,
-                        size: 20,
-                        color: theme.accentColor,
-                      ),
+                if (widget.config.headerArtwork != null) ...[
+                  widget.config.headerArtwork!,
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    widget.config.title,
+                    style: TextStyle(
+                      color: theme.textColor,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
                     ),
                   ),
-                const Spacer(),
+                ),
+                const SizedBox(width: 10),
                 if (alreadyActive)
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -1023,19 +1022,9 @@ class _IapPaywallViewState extends State<IapPaywallView> {
                   ),
               ],
             ),
-            const SizedBox(height: 14),
-            Text(
-              widget.config.title,
-              style: TextStyle(
-                color: theme.textColor,
-                fontSize: 23,
-                fontWeight: FontWeight.w800,
-                height: 1.2,
-              ),
-            ),
             if (widget.config.subtitle != null &&
                 widget.config.subtitle!.isNotEmpty) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 widget.config.subtitle!,
                 style: TextStyle(

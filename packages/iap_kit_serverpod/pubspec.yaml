@@ -11,10 +11,10 @@ dependencies:
   iap_kit_core: ^0.1.0
   iap_kit_postgres: ^0.1.0
   iap_kit_server: ^0.1.0
-  meta: ^1.16.0
+  meta: ^1.19.0
   relic: ^2.0.0
   serverpod: ^4.2.0
 
 dev_dependencies:
-  lints: ^6.0.0
-  test: ^1.25.0
+  lints: ^6.1.0
+  test: ^1.32.0

@@ -564,6 +564,13 @@ class IapKit with WidgetsBindingObserver {
         return;
 
       case StorePurchaseStatus.error:
+        final rawCode = update.errorCode?.toLowerCase() ?? '';
+        final rawMessage = update.errorMessage?.toLowerCase() ?? '';
+        final isAlreadyOwned =
+            rawCode.contains('already_owned') ||
+            rawCode.contains('itemalreadyowned') ||
+            rawMessage.contains('itemalreadyowned') ||
+            rawMessage.contains('already_owned');
         _log.warning(
           'Store purchase error (${update.errorCode ?? 'unknown'}): '
           '${update.errorMessage ?? 'Purchase failed.'}',
@@ -572,9 +579,15 @@ class IapKit with WidgetsBindingObserver {
           IapPurchaseError(
             store: update.store,
             productId: displayProductId,
-            error: StateError(
-              'Purchase could not be completed. Please try again.',
-            ),
+            error: isAlreadyOwned
+                ? const IapApiError(
+                    'already_owned',
+                    'You already own this item.',
+                    statusCode: 409,
+                  )
+                : StateError(
+                    'Purchase could not be completed. Please try again.',
+                  ),
           ),
         );
         if (update.pendingCompletePurchase) {
@@ -582,6 +595,9 @@ class IapKit with WidgetsBindingObserver {
             update,
             productType: productType,
           );
+        }
+        if (isAlreadyOwned && usesNativeStore && _userIdProvider() != null) {
+          unawaited(restorePurchases().catchError((Object _) {}));
         }
         return;
 

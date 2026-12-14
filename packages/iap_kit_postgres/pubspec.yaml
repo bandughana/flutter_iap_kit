@@ -10,9 +10,9 @@ environment:
 dependencies:
   iap_kit_core: ^0.1.0
   iap_kit_server: ^0.1.0
-  meta: ^1.16.0
-  postgres: ^3.7.0
+  meta: ^1.19.0
+  postgres: ^3.7.1
 
 dev_dependencies:
-  lints: ^6.0.0
-  test: ^1.25.0
+  lints: ^6.1.0
+  test: ^1.32.0
