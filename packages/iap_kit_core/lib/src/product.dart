@@ -30,15 +30,48 @@ enum ProductType {
 /// Paystack-specific configuration for a product.
 @immutable
 class PaystackProductConfig {
-  const PaystackProductConfig.subscription({required String this.planCode})
-    : amount = null,
-      currency = null;
+  const PaystackProductConfig.subscription({
+    required String this.planCode,
+    this.subaccount,
+    this.splitCode,
+    this.transactionCharge,
+    this.bearer,
+  }) : assert(
+         subaccount == null || splitCode == null,
+         'Cannot specify both subaccount and splitCode.',
+       ),
+       assert(
+         transactionCharge == null || transactionCharge >= 0,
+         'transactionCharge must be non-negative.',
+       ),
+       assert(
+         bearer == null || bearer == 'account' || bearer == 'subaccount',
+         'bearer must be "account" or "subaccount".',
+       ),
+       amount = null,
+       currency = null;
 
   /// [amount] is in the currency's lowest denomination (kobo, pesewas, cents).
   const PaystackProductConfig.oneTime({
     required int this.amount,
     required String this.currency,
-  }) : planCode = null;
+    this.subaccount,
+    this.splitCode,
+    this.transactionCharge,
+    this.bearer,
+  }) : assert(
+         subaccount == null || splitCode == null,
+         'Cannot specify both subaccount and splitCode.',
+       ),
+       assert(
+         transactionCharge == null || transactionCharge >= 0,
+         'transactionCharge must be non-negative.',
+       ),
+       assert(
+         bearer == null || bearer == 'account' || bearer == 'subaccount',
+         'bearer must be "account" or "subaccount".',
+       ),
+       planCode = null;
 
   /// Paystack plan code (`PLN_xxx`) – required for subscriptions. Price,
   /// currency and interval come from the plan on Paystack (authoritative).
@@ -50,18 +83,52 @@ class PaystackProductConfig {
   /// ISO 4217 currency code (NGN, GHS, ZAR, KES, USD...).
   final String? currency;
 
+  /// Optional Paystack subaccount code (`ACCT_xxx`) to route payments to.
+  final String? subaccount;
+
+  /// Optional Paystack transaction split code (`SPL_xxx`) for multi-subaccount splits.
+  final String? splitCode;
+
+  /// Optional flat fee (lowest currency unit) sent to the main account,
+  /// overriding the subaccount's default percentage split.
+  final int? transactionCharge;
+
+  /// Who bears Paystack transaction charges when using [subaccount]:
+  /// `'account'` or `'subaccount'`.
+  final String? bearer;
+
   Map<String, Object?> toJson() => {
     if (planCode != null) 'plan_code': planCode,
     if (amount != null) 'amount': amount,
     if (currency != null) 'currency': currency,
+    if (subaccount != null) 'subaccount': subaccount,
+    if (splitCode != null) 'split_code': splitCode,
+    if (transactionCharge != null) 'transaction_charge': transactionCharge,
+    if (bearer != null) 'bearer': bearer,
   };
 
   factory PaystackProductConfig.fromJson(Map<String, Object?> json) {
     final plan = json['plan_code'] as String?;
-    if (plan != null) return PaystackProductConfig.subscription(planCode: plan);
+    final subaccount = json['subaccount'] as String?;
+    final splitCode = json['split_code'] as String?;
+    final transactionCharge = (json['transaction_charge'] as num?)?.toInt();
+    final bearer = json['bearer'] as String?;
+    if (plan != null) {
+      return PaystackProductConfig.subscription(
+        planCode: plan,
+        subaccount: subaccount,
+        splitCode: splitCode,
+        transactionCharge: transactionCharge,
+        bearer: bearer,
+      );
+    }
     return PaystackProductConfig.oneTime(
       amount: (json['amount'] as num).toInt(),
       currency: json['currency'] as String,
+      subaccount: subaccount,
+      splitCode: splitCode,
+      transactionCharge: transactionCharge,
+      bearer: bearer,
     );
   }
 }

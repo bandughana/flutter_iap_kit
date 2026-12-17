@@ -667,5 +667,191 @@ void main() {
       expect(refundHook.statusCode, 200);
       expect((await service.entitlements('alice')).isActive('pro'), isFalse);
     });
+
+    test('forwards subaccount, split_code, transaction_charge and bearer on checkout', () async {
+      final initBodies = <Map<String, Object?>>[];
+      final client = MockClient((req) async {
+        if (req.method == 'POST' && req.url.path == '/transaction/initialize') {
+          final decoded = (jsonDecode(req.body) as Map).cast<String, Object?>();
+          initBodies.add(decoded);
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'data': {
+                'authorization_url': 'https://checkout.paystack.com/auth_sub',
+                'access_code': 'ac_sub',
+                'reference': decoded['reference'],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('not found', 404);
+      });
+
+      final module = PaystackModule(
+        secretKey: secret,
+        subaccount: 'ACCT_default',
+        transactionCharge: 1000,
+        bearer: 'subaccount',
+        httpClient: client,
+        clock: () => now,
+      );
+
+      final session = CheckoutSession(
+        reference: 'iapk_subacct_1',
+        userId: 'u1',
+        productId: 'coins_100',
+        quantity: 1,
+        email: 'u1@example.com',
+        createdAt: now,
+        amount: 50000,
+        currency: 'NGN',
+      );
+
+      await module.initializeCheckout(session, catalog.byId('coins_100')!);
+      expect(initBodies.last['subaccount'], 'ACCT_default');
+      expect(initBodies.last['transaction_charge'], 1000);
+      expect(initBodies.last['bearer'], 'subaccount');
+      expect(initBodies.last.containsKey('split_code'), isFalse);
+
+      const perProductSub = ProductDefinition(
+        id: 'coins_partner',
+        type: ProductType.consumable,
+        credits: CreditGrant(currency: 'coins', amount: 100),
+        paystack: PaystackProductConfig.oneTime(
+          amount: 50000,
+          currency: 'NGN',
+          subaccount: 'ACCT_override',
+          transactionCharge: 2500,
+          bearer: 'account',
+        ),
+      );
+      await module.initializeCheckout(session, perProductSub);
+      expect(initBodies.last['subaccount'], 'ACCT_override');
+      expect(initBodies.last['transaction_charge'], 2500);
+      expect(initBodies.last['bearer'], 'account');
+      expect(initBodies.last.containsKey('split_code'), isFalse);
+
+      const perProductSplit = ProductDefinition(
+        id: 'coins_split',
+        type: ProductType.consumable,
+        credits: CreditGrant(currency: 'coins', amount: 100),
+        paystack: PaystackProductConfig.oneTime(
+          amount: 50000,
+          currency: 'NGN',
+          splitCode: 'SPL_override',
+        ),
+      );
+      await module.initializeCheckout(session, perProductSplit);
+      expect(initBodies.last['split_code'], 'SPL_override');
+      expect(initBodies.last.containsKey('subaccount'), isFalse);
+      expect(initBodies.last.containsKey('transaction_charge'), isFalse);
+      expect(initBodies.last.containsKey('bearer'), isFalse);
+
+      final blankModule = PaystackModule(
+        secretKey: secret,
+        subaccount: '   ',
+        splitCode: '',
+        bearer: ' ',
+        httpClient: client,
+        clock: () => now,
+      );
+      await blankModule.initializeCheckout(session, catalog.byId('coins_100')!);
+      expect(initBodies.last.containsKey('subaccount'), isFalse);
+      expect(initBodies.last.containsKey('split_code'), isFalse);
+      expect(initBodies.last.containsKey('bearer'), isFalse);
+    });
+
+    test('validates subaccount arguments and stores subaccount_code on verify', () async {
+      expect(
+        () => PaystackModule(
+          secretKey: secret,
+          subaccount: 'ACCT_a',
+          splitCode: 'SPL_b',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => PaystackModule(
+          secretKey: secret,
+          subaccount: 'ACCT_a',
+          bearer: 'customer',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => PaystackModule(
+          secretKey: secret,
+          subaccount: 'ACCT_a',
+          transactionCharge: -1,
+        ),
+        throwsArgumentError,
+      );
+
+      final repo = InMemoryIapRepository();
+      await repo.saveCheckoutSession(
+        CheckoutSession(
+          reference: 'ref_sub_verify',
+          userId: 'u1',
+          productId: 'coins_100',
+          quantity: 1,
+          email: 'u1@example.com',
+          createdAt: now,
+          amount: 50000,
+          currency: 'NGN',
+        ),
+      );
+
+      final module = PaystackModule(
+        secretKey: secret,
+        subaccount: 'ACCT_verify_1',
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'status': true,
+              'data': {
+                'id': 77,
+                'reference': 'ref_sub_verify',
+                'status': 'success',
+                'amount': 50000,
+                'currency': 'NGN',
+                'domain': 'live',
+                'paid_at': now.toIso8601String(),
+                'customer': {'customer_code': 'CUS_1'},
+                'subaccount': {'subaccount_code': 'ACCT_verify_1'},
+                'metadata': {
+                  'iap_kit': {
+                    'user_id': 'u1',
+                    'product_id': 'coins_100',
+                    'quantity': 1,
+                    'reference': 'ref_sub_verify',
+                  },
+                },
+              },
+            }),
+            200,
+          ),
+        ),
+        clock: () => now,
+      );
+
+      final verified = await module.verify(
+        const VerifyPurchaseRequest(
+          store: IapStore.paystack,
+          storeProductId: 'coins_100',
+          verificationData: 'ref_sub_verify',
+        ),
+        VerificationContext(
+          userId: 'u1',
+          expectedAccountToken: AccountToken.forUser('u1'),
+          catalog: catalog,
+          repository: repo,
+          now: now,
+        ),
+      );
+      expect(verified.record.state, PurchaseState.active);
+      expect(verified.record.storeData['subaccount_code'], 'ACCT_verify_1');
+    });
   });
 }

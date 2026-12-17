@@ -25,6 +25,10 @@ class PaystackModule implements PaystackGateway {
     required this._secretKey,
     this.defaultCallbackUrl,
     this.channels,
+    String? subaccount,
+    String? splitCode,
+    this.transactionCharge,
+    String? bearer,
     this.failedPaymentGracePeriod = const Duration(days: 3),
     this.verifySourceIp = false,
     Set<String>? webhookIps,
@@ -33,13 +37,37 @@ class PaystackModule implements PaystackGateway {
     http.Client? httpClient,
     DateTime Function()? clock,
     Uri? baseUrl,
-  }) : webhookIps = Set.unmodifiable(webhookIps ?? defaultWebhookIps),
+  }) : subaccount = _normalizeOptional(subaccount),
+       splitCode = _normalizeOptional(splitCode),
+       bearer = _normalizeOptional(bearer),
+       webhookIps = Set.unmodifiable(webhookIps ?? defaultWebhookIps),
        _http = httpClient ?? http.Client(),
        _ownsHttp = httpClient == null,
        _clock = clock ?? DateTime.now,
        _baseUrl = baseUrl ?? defaultBaseUrl {
     if (_secretKey.isEmpty) {
       throw ArgumentError('Paystack secretKey must not be empty.');
+    }
+    if (this.subaccount != null && this.splitCode != null) {
+      throw ArgumentError(
+        'Paystack subaccount and splitCode cannot both be set.',
+      );
+    }
+    if (transactionCharge != null && transactionCharge! < 0) {
+      throw ArgumentError.value(
+        transactionCharge,
+        'transactionCharge',
+        'Must be non-negative.',
+      );
+    }
+    if (this.bearer != null &&
+        this.bearer != 'account' &&
+        this.bearer != 'subaccount') {
+      throw ArgumentError.value(
+        this.bearer,
+        'bearer',
+        'Must be "account" or "subaccount".',
+      );
     }
   }
 
@@ -55,6 +83,10 @@ class PaystackModule implements PaystackGateway {
   final String _secretKey;
   final String? defaultCallbackUrl;
   final List<String>? channels;
+  final String? subaccount;
+  final String? splitCode;
+  final int? transactionCharge;
+  final String? bearer;
   final Duration failedPaymentGracePeriod;
   final bool verifySourceIp;
   final Set<String> webhookIps;
@@ -97,6 +129,36 @@ class PaystackModule implements PaystackGateway {
       );
     }
 
+    final cfg = product.paystack;
+    final productSubaccount = _normalizeOptional(cfg?.subaccount);
+    final productSplitCode = _normalizeOptional(cfg?.splitCode);
+    if (productSubaccount != null && productSplitCode != null) {
+      throw const StoreException(
+        IapErrorCodes.badRequest,
+        'Paystack product cannot specify both subaccount and splitCode.',
+      );
+    }
+
+    final String? resolvedSubaccount;
+    final String? resolvedSplitCode;
+    if (productSubaccount != null) {
+      resolvedSubaccount = productSubaccount;
+      resolvedSplitCode = null;
+    } else if (productSplitCode != null) {
+      resolvedSubaccount = null;
+      resolvedSplitCode = productSplitCode;
+    } else {
+      resolvedSubaccount = subaccount;
+      resolvedSplitCode = splitCode;
+    }
+
+    final resolvedTransactionCharge = resolvedSubaccount != null
+        ? (cfg?.transactionCharge ?? transactionCharge)
+        : null;
+    final resolvedBearer = resolvedSubaccount != null
+        ? (_normalizeOptional(cfg?.bearer) ?? bearer)
+        : null;
+
     final resolvedCallback = callbackUrl ?? defaultCallbackUrl;
     final body = <String, Object?>{
       'email': session.email,
@@ -106,6 +168,10 @@ class PaystackModule implements PaystackGateway {
       if (session.planCode != null) 'plan': session.planCode,
       'callback_url': ?resolvedCallback,
       'channels': ?channels,
+      'subaccount': ?resolvedSubaccount,
+      'split_code': ?resolvedSplitCode,
+      'transaction_charge': ?resolvedTransactionCharge,
+      'bearer': ?resolvedBearer,
       'metadata': {
         'iap_kit': {
           'user_id': session.userId,
@@ -357,6 +423,7 @@ class PaystackModule implements PaystackGateway {
 
     final paidAt = _parseDate(tx['paid_at'] ?? tx['created_at']) ?? now;
     final customerCode = _extractCustomerCode(tx);
+    final subaccountCode = _extractSubaccountCode(tx);
     return StoreVerification(
       PurchaseRecord(
         key: PurchaseRecord.keyFor(IapStore.paystack, reference),
@@ -374,6 +441,7 @@ class PaystackModule implements PaystackGateway {
         storeData: {
           'customer_code': ?customerCode,
           'currency': ?paidCurrency,
+          'subaccount_code': ?subaccountCode,
         },
         updatedAt: now,
       ),
@@ -598,6 +666,7 @@ class PaystackModule implements PaystackGateway {
           'customer_code': ?_extractCustomerCode(verifiedTx),
           if (verifiedTx['currency'] != null)
             'currency': verifiedTx['currency'],
+          'subaccount_code': ?_extractSubaccountCode(verifiedTx),
         },
         updatedAt: context.now,
       ),
@@ -758,6 +827,7 @@ class PaystackModule implements PaystackGateway {
         storeData: {
           'plan_code': planCode,
           'customer_code': ?customerCode,
+          'subaccount_code': ?_extractSubaccountCode(tx),
         },
         updatedAt: now,
       ),
@@ -1037,6 +1107,21 @@ class PaystackModule implements PaystackGateway {
 
   static bool _isPendingStatus(String? s) =>
       s == 'pending' || s == 'ongoing' || s == 'processing' || s == 'queued';
+
+  static String? _normalizeOptional(String? value) {
+    final trimmed = value?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  static String? _extractSubaccountCode(Map<String, Object?> json) {
+    final s = json['subaccount'];
+    if (s is String && s.isNotEmpty) return s;
+    if (s is Map) {
+      final code = s['subaccount_code'] as String?;
+      if (code != null && code.isNotEmpty) return code;
+    }
+    return null;
+  }
 
   static String? _extractCustomerCode(Map<String, Object?> json) {
     final c = json['customer'];

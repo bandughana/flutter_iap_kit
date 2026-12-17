@@ -72,6 +72,32 @@ void main() {
       expect(decoded.forStore(IapStore.googlePlay), hasLength(2));
     });
 
+    test('PaystackProductConfig round-trips subaccount and split fields', () {
+      const subCfg = PaystackProductConfig.subscription(
+        planCode: 'PLN_monthly',
+        subaccount: 'ACCT_sub123',
+        transactionCharge: 500,
+        bearer: 'subaccount',
+      );
+      final subDecoded = PaystackProductConfig.fromJson(subCfg.toJson());
+      expect(subDecoded.planCode, 'PLN_monthly');
+      expect(subDecoded.subaccount, 'ACCT_sub123');
+      expect(subDecoded.splitCode, isNull);
+      expect(subDecoded.transactionCharge, 500);
+      expect(subDecoded.bearer, 'subaccount');
+
+      const splitCfg = PaystackProductConfig.oneTime(
+        amount: 50000,
+        currency: 'GHS',
+        splitCode: 'SPL_split123',
+      );
+      final splitDecoded = PaystackProductConfig.fromJson(splitCfg.toJson());
+      expect(splitDecoded.amount, 50000);
+      expect(splitDecoded.currency, 'GHS');
+      expect(splitDecoded.subaccount, isNull);
+      expect(splitDecoded.splitCode, 'SPL_split123');
+    });
+
     test('rejects duplicate catalog or store product ids', () {
       expect(
         () => ProductCatalog([
